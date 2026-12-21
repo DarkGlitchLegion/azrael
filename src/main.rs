@@ -5,7 +5,7 @@ use setup::install_tools;
 
 
 fn setup_environment() {
-    let tools = ["git", "curl", "wget", "sqlmap", "nmap", "tcpdump", "netcat", "nikto", "ffuf", "gobuster", "nuclei", "dirb", "gau", "waybackurls"];
+    let tools = ["git", "curl", "wget", "sqlmap", "nmap", "subfinder", "tcpdump", "netcat", "nikto", "ffuf", "gobuster", "nuclei", "dirb", "gau", "waybackurls", "dig", "whois", "dnslookup", "masscan", "amass", "gitleaks];
     match install_tools(&tools) {
         Ok(true) => println!("Tools installed successfully."),
         Ok(false) => eprintln!("Setup finished with one or more installation failures."),
