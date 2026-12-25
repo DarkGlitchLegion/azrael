@@ -1,6 +1,7 @@
 use clap::Parser;
 mod setup;
 mod scan {
+    pub mod report;
     pub mod scanner;
 }
 use setup::install_tools;

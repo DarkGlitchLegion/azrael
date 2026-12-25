@@ -2,6 +2,7 @@ use std::collections::BTreeSet;
 use std::io;
 use std::net::ToSocketAddrs;
 use std::process::Command;
+use super::report::ReconReport;
 
 fn command_exists(command: &str) -> bool {
     Command::new("sh")
@@ -172,63 +173,55 @@ pub fn recon(target: &str) {
     };
     println!("Resolved IP address(es): {}", addresses.join(", "));
 
-    let mut report = format!("# Azrael Recon Report\n\n- Target: `{target}`\n- Host: `{host}`\n- Resolved IPs: `{}`\n- Scan mode: Nmap aggressive detection, all TCP ports (`-A -p-`)\n\n", addresses.join(", "));
-    report.push_str("## Port and service scan\n\n");
+    let mut report = ReconReport::new(target, host, &addresses);
+    report.add("## Port and service scan\n\n");
     let mut web_ports = Vec::new();
     for ip in &addresses {
         match scan_ports(ip) {
             Ok((ports, result)) => {
                 web_ports.extend(ports);
-                report.push_str(&result);
+                report.add(&result);
             }
             Err(error) => {
                 eprintln!("Could not run nmap for {ip}: {error}");
-                report.push_str(&format!("### Nmap: {ip}\n\nError: {error}\n\n"));
+                report.add(&format!("### Nmap: {ip}\n\nError: {error}\n\n"));
             }
         }
     }
     web_ports.sort_by_key(|(port, _)| *port);
     web_ports.dedup_by_key(|(port, _)| *port);
-    report.push_str(&check_web(target, host, &web_ports));
+    report.add(&check_web(target, host, &web_ports));
 
     if command_exists("nuclei") {
         println!("\n==> nuclei -u {target}");
-        report.push_str("## Nuclei vulnerability check\n\n```text\n");
+        report.add("## Nuclei vulnerability check\n\n```text\n");
         match Command::new("nuclei").args(["-u", target]).output() {
             Ok(output) => {
                 let stdout = String::from_utf8_lossy(&output.stdout);
                 let stderr = String::from_utf8_lossy(&output.stderr);
                 print!("{stdout}");
                 eprint!("{stderr}");
-                report.push_str(&stdout);
-                report.push_str(&stderr);
+                report.add(&stdout);
+                report.add(&stderr);
                 if output.status.success() {
                     println!("Nuclei vulnerability check completed.");
                 } else {
                     eprintln!("nuclei exited with status {}.", output.status);
-                    report.push_str(&format!("\nNuclei exited with status {}.\n", output.status));
+                    report.add(&format!("\nNuclei exited with status {}.\n", output.status));
                 }
             }
             Err(error) => {
                 eprintln!("Could not run nuclei: {error}");
-                report.push_str(&format!("Could not run nuclei: {error}\n"));
+                report.add(&format!("Could not run nuclei: {error}\n"));
             }
         }
-        report.push_str("\n```\n");
+        report.add("\n```\n");
     } else {
         eprintln!("Skipping vulnerability checks: nuclei is not installed.");
-        report.push_str("## Nuclei vulnerability check\n\nNuclei is not installed; check skipped.\n");
+        report.add("## Nuclei vulnerability check\n\nNuclei is not installed; check skipped.\n");
     }
 
-    let timestamp = std::time::SystemTime::now()
-        .duration_since(std::time::UNIX_EPOCH)
-        .map(|duration| duration.as_secs())
-        .unwrap_or_default();
-    let safe_target = host.chars().map(|character| {
-        if character.is_ascii_alphanumeric() || character == '.' || character == '-' { character } else { '_' }
-    }).collect::<String>();
-    let filename = format!("azrael-recon-{safe_target}-{timestamp}.md");
-    match std::fs::write(&filename, report) {
+    match report.save(host) {
         Ok(()) => println!("\nReport saved to {filename}"),
         Err(error) => eprintln!("Could not save report {filename}: {error}"),
     }
